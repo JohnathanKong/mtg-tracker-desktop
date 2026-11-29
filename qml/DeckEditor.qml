@@ -29,6 +29,16 @@ Item {
         return rows
     }
 
+    function moveTracker(index, offset) {
+        var destination = index + offset
+        if (index < 0 || index >= trackers.length ||
+                destination < 0 || destination >= trackers.length) return
+        var next = trackers.slice()
+        var item = next.splice(index, 1)[0]
+        next.splice(destination, 0, item)
+        trackers = next
+    }
+
     function startingValue(id) {
         return startingValues[id] === undefined ? (id === "life" ? 40 : 0) : startingValues[id]
     }
@@ -718,6 +728,91 @@ Item {
                                     iconId: modelData.icon
                                     checked: editor.trackers.indexOf(modelData.id) !== -1
                                     onToggled: editor.toggleTracker(modelData.id)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                width: parent.width
+                height: orderColumn.implicitHeight + 38
+                radius: 14
+                color: "#121A25"
+                border.color: "#675238"
+                border.width: 1
+                Column {
+                    id: orderColumn
+                    x: 20
+                    y: 19
+                    width: parent.width - 40
+                    spacing: 10
+                    Text {
+                        text: "Tracker Order"
+                        color: "#F5E9D8"
+                        font.family: "Segoe UI"
+                        font.pixelSize: 17
+                        font.bold: true
+                    }
+                    Text {
+                        width: parent.width
+                        wrapMode: Text.WordWrap
+                        text: "Arrange the selected counters in device display order. Each page shows two counters, left then right."
+                        color: "#9BA8BA"
+                        font.family: "Segoe UI"
+                        font.pixelSize: 12
+                    }
+                    Text {
+                        visible: editor.trackers.length === 0
+                        text: "Select trackers above or add a custom tracker below."
+                        color: "#9BA8BA"
+                        font.pixelSize: 12
+                    }
+                    Repeater {
+                        model: editor.startingRows.slice(2)
+                        Rectangle {
+                            id: orderRow
+                            required property var modelData
+                            required property int index
+                            width: orderColumn.width
+                            height: 46
+                            radius: 8
+                            color: "#1B2735"
+                            border.color: "#303C4C"
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 12
+                                anchors.rightMargin: 8
+                                spacing: 10
+                                Text {
+                                    Layout.preferredWidth: 90
+                                    text: "Page " + (Math.floor(orderRow.index / 2) + 1) +
+                                          (orderRow.index % 2 === 0 ? " · Left" : " · Right")
+                                    color: "#D6B67D"
+                                    font.pixelSize: 11
+                                }
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: orderRow.modelData.label
+                                    color: "#F5E9D8"
+                                    font.family: "Segoe UI"
+                                    font.pixelSize: 14
+                                    elide: Text.ElideRight
+                                }
+                                Button {
+                                    text: "↑"
+                                    Layout.preferredWidth: 38
+                                    enabled: orderRow.index > 0
+                                    Accessible.name: "Move " + orderRow.modelData.label + " earlier"
+                                    onClicked: editor.moveTracker(orderRow.index, -1)
+                                }
+                                Button {
+                                    text: "↓"
+                                    Layout.preferredWidth: 38
+                                    enabled: orderRow.index + 1 < editor.trackers.length
+                                    Accessible.name: "Move " + orderRow.modelData.label + " later"
+                                    onClicked: editor.moveTracker(orderRow.index, 1)
                                 }
                             }
                         }
