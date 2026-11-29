@@ -133,3 +133,6 @@ No Scryfall integration, no card catalog download, no live game counters, and **
 
 ### Deck editor updates
 Tracker Order supports drag-and-drop (including automatic scrolling near viewport edges). Saves run on a worker thread and are committed atomically before updating the library. The last attempted COM port is remembered across launches. Custom counters and binary emblems have a name and imported 24×24 PNG icon, stored with the deck. Existing custom counters without icons remain editable. Custom counter icons and emblems transfer to compatible device firmware using CRC-verified 24×24 straight RGBA8888 icon files. The desktop checks the additional MTG1 CAPS ICON capability before transferring any custom assets and saves icons before metadata. Old iconless profiles remain compatible. Firmware must be built and flashed separately.
+
+### Maintenance audit
+Native Windows icon import avoids SDK macro collisions and writes icon PNGs atomically. Invalid or unsupported deck libraries are protected from subsequent writes until repaired and the app restarted. COM ports are normalized and validated once before starting a transfer. Smoke tests use isolated temporary storage and check each page in sequence for runtime QML errors. Docker builds only the application; native Windows CI runs the persistence tests.

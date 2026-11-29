@@ -20,6 +20,10 @@
 #include <algorithm>
 
 #ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #endif
 
@@ -34,9 +38,11 @@ QStringList strings(const QVariant &value) {
 }
 QStringList uniqueValues(const QStringList &values) {
     QStringList out;
-    for (const QString &entry : values)
-        if (!entry.trimmed().isEmpty() && !out.contains(entry))
-            out.append(entry.trimmed());
+    for(const QString &entry:values) {
+        const QString normalized=entry.trimmed();
+        if(!normalized.isEmpty() && !out.contains(normalized))
+            out.append(normalized);
+    }
     return out;
 }
 QVariantList normalizeCustoms(const QVariantList &input, bool emblems = false) {
@@ -201,29 +207,51 @@ void DeckStore::report(const QString &message) {
 }
 
 void DeckStore::load() {
-    const QString path = m_folder + QStringLiteral("/decks.json");
-    if (!QFileInfo::exists(path)) {
+    const QString path=m_folder+QStringLiteral("/decks.json");
+    if(!QFileInfo::exists(path)) {
         migrateLegacy();
         return;
     }
+    auto blockWrites=[this](const QString &reason) {
+        m_loadError=reason+QStringLiteral(" The original library is untouched. Repair or restore decks.json, then restart the app.");
+        report(m_loadError);
+    };
     QFile file(path);
-    if (!file.open(QIODevice::ReadOnly)) {
-        report(QStringLiteral("Unable to open saved deck library: ") + file.errorString());
+    if(!file.open(QIODevice::ReadOnly)) {
+        blockWrites(QStringLiteral("Unable to open saved deck library: ")+file.errorString());
+        return;
+    }
+    const QByteArray bytes=file.readAll();
+    if(file.error()!=QFileDevice::NoError) {
+        blockWrites(QStringLiteral("Unable to read saved deck library: ")+file.errorString());
         return;
     }
     QJsonParseError error;
-    const QJsonDocument json = QJsonDocument::fromJson(file.readAll(), &error);
-    if (error.error != QJsonParseError::NoError || !json.isObject()) {
-        report(QStringLiteral("Invalid deck library; data left untouched: ") + error.errorString());
+    const QJsonDocument json=QJsonDocument::fromJson(bytes,&error);
+    if(error.error!=QJsonParseError::NoError || !json.isObject()) {
+        blockWrites(QStringLiteral("Invalid deck library: ")+error.errorString());
         return;
     }
-    const QJsonArray arr = json.object().value(QStringLiteral("decks")).toArray();
-    for (const auto &value : arr) {
-        if (!value.isObject()) continue;
-        DeckProfile profile = fromMap(value.toObject().toVariantMap());
-        if (!profile.id.isEmpty())
-            m_decks.push_back(std::move(profile));
+    const auto root=json.object();
+    if(root.value(QStringLiteral("formatVersion")).toInt()!=1 ||
+        !root.value(QStringLiteral("decks")).isArray()) {
+        blockWrites(QStringLiteral("Unsupported or invalid deck library format."));
+        return;
     }
+    std::vector<DeckProfile> loaded;
+    QStringList ids;
+    for(const auto &value:root.value(QStringLiteral("decks")).toArray()) {
+        if(!value.isObject()) {
+            blockWrites(QStringLiteral("Invalid deck entry."));return;
+        }
+        DeckProfile profile=fromMap(value.toObject().toVariantMap());
+        if(profile.id.isEmpty() || profile.name.isEmpty() || ids.contains(profile.id)) {
+            blockWrites(QStringLiteral("Deck has missing or duplicate identity."));return;
+        }
+        ids.append(profile.id);
+        loaded.push_back(std::move(profile));
+    }
+    m_decks=std::move(loaded);
 }
 
 QString DeckStore::writeLibrary(const QString &folder, const std::vector<DeckProfile> &decks) {
@@ -271,6 +299,9 @@ bool DeckStore::persist() {
 }
 void DeckStore::saveDeckAsync(const QVariantMap &data) {
     if(saving()) return;
+    if(!m_loadError.isEmpty()) {
+        report(m_loadError);emit saveFinished({},m_loadError);return;
+    }
     DeckProfile profile=fromMap(data);
     QString problem;
     if(profile.name.isEmpty())
@@ -316,6 +347,7 @@ void DeckStore::saveDeckAsync(const QVariantMap &data) {
 }
 bool DeckStore::deleteDeck(const QString &id) {
     if(saving()) return false;
+    if(!m_loadError.isEmpty()) {report(m_loadError);return false;}
     auto it=std::find_if(m_decks.begin(),m_decks.end(),
         [&id](const DeckProfile &d){return d.id==id;});
     if(it==m_decks.end()) return false;
@@ -381,15 +413,18 @@ QString DeckStore::importIcon(const QUrl &source) {
     reader.setScaledSize(size.scaled(96,96,Qt::KeepAspectRatio));
     const QImage image=reader.read();
     if(image.isNull()) {report(QStringLiteral("Unable to decode icon."));return {};}
-    const QImage small=image.scaled(24,24,Qt::KeepAspectRatio,Qt::SmoothTransformation);
+    // 'small' is a Windows SDK macro, not a portable C++ identifier.
+    const QImage scaledIcon=image.scaled(24,24,Qt::KeepAspectRatio,Qt::SmoothTransformation);
+    if(scaledIcon.isNull()) {report(QStringLiteral("Unable to resize icon."));return {};}
     QImage icon(24,24,QImage::Format_ARGB32_Premultiplied);
     icon.fill(Qt::transparent);
     QPainter painter(&icon);
-    painter.drawImage((24-small.width())/2,(24-small.height())/2,small);
+    painter.drawImage((24-scaledIcon.width())/2,(24-scaledIcon.height())/2,scaledIcon);
     painter.end();
     const QString destination=m_folder+QStringLiteral("/images/")+
         QUuid::createUuid().toString(QUuid::WithoutBraces)+QStringLiteral(".png");
-    if(!icon.save(destination,"PNG")) {
+    QSaveFile file(destination);
+    if(!file.open(QIODevice::WriteOnly) || !icon.save(&file,"PNG") || !file.commit()) {
         report(QStringLiteral("Unable to save icon."));return {};
     }
     return destination;

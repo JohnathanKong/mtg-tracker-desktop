@@ -64,4 +64,23 @@ int main(int argc,char **argv) {
     }
     DeckStore empty(nullptr,folder.path());
     require(empty.count()==0,"deletion persisted");
+
+    // A parse error or unsupported format must never become a new empty
+    // library on the next Save click.
+    for(const QByteArray bad:{QByteArray("{ broken"),QByteArray("{\"formatVersion\":99,\"decks\":[]}")}) {
+        const QString filePath=folder.filePath("decks.json");
+        {
+            QFile file(filePath);
+            require(file.open(QIODevice::WriteOnly|QIODevice::Truncate),"write damaged fixture");
+            require(file.write(bad)==bad.size(),"fixture bytes");
+        }
+        DeckStore damaged(nullptr,folder.path());
+        bool rejected=false;
+        QObject::connect(&damaged,&DeckStore::saveFinished,&damaged,
+            [&](const QString &id,const QString &error){rejected=id.isEmpty()&&!error.isEmpty();});
+        damaged.saveDeckAsync(QVariantMap{{"name","Do not overwrite"}});
+        require(rejected&&!damaged.saving(),"damaged library blocks save");
+        QFile file(filePath);
+        require(file.open(QIODevice::ReadOnly)&&file.readAll()==bad,"original damaged bytes preserved");
+    }
 }

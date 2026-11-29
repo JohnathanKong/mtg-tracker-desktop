@@ -65,6 +65,7 @@ private:
     std::vector<DeckProfile> m_decks;
     QString m_folder;
     QString m_lastError;
+    QString m_loadError; // Block writes when an existing library could not be read.
     QThread *m_saveThread = nullptr;
 
     static QVariantMap toMap(const DeckProfile &deck);

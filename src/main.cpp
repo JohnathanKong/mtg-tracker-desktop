@@ -7,6 +7,9 @@
 #include <QQuickStyle>
 #include <QTimer>
 #include <QDebug>
+#include <QTemporaryDir>
+#include <QQmlError>
+#include <memory>
 
 int main(int argc, char *argv[]) {
     QGuiApplication::setHighDpiScaleFactorRoundingPolicy(Qt::HighDpiScaleFactorRoundingPolicy::PassThrough);
@@ -16,13 +19,33 @@ int main(int argc, char *argv[]) {
     app.setApplicationVersion(QStringLiteral("0.3.0"));
     QQuickStyle::setStyle(QStringLiteral("Basic"));
 
-    DeckStore store;
+    const bool smoke=app.arguments().contains(QStringLiteral("--smoke-test"));
+    // Smoke tests must never read or mutate the user's actual decks.
+    std::unique_ptr<QTemporaryDir> smokeStorage;
+    if(smoke) {
+        smokeStorage=std::make_unique<QTemporaryDir>();
+        if(!smokeStorage->isValid()) return 2;
+    }
+    DeckStore store(nullptr,smokeStorage?smokeStorage->path():QString());
     DeviceSync deviceSync;
+    bool qmlError=false;
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty(QStringLiteral("deckStore"), &store);
     engine.rootContext()->setContextProperty(QStringLiteral("deviceSync"), &deviceSync);
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed,
                      &app, [] { QCoreApplication::exit(2); }, Qt::QueuedConnection);
+    if(smoke) QObject::connect(&engine,&QQmlEngine::warnings,&app,[&qmlError](const QList<QQmlError> &warnings) {
+        for(const auto &warning:warnings) {
+            const auto message=warning.description();
+            if(message.contains(QStringLiteral("ReferenceError")) ||
+                message.contains(QStringLiteral("TypeError")) ||
+                message.contains(QStringLiteral("Cannot assign")) ||
+                message.contains(QStringLiteral("Unable to assign"))) {
+                qmlError=true;
+                qCritical().noquote()<<warning.toString();
+            }
+        }
+    });
     engine.load(QUrl(QStringLiteral("qrc:/qml/Main.qml")));
 
     if (engine.rootObjects().isEmpty()) {
@@ -30,45 +53,28 @@ int main(int argc, char *argv[]) {
         return 2;
     }
 
-    if (app.arguments().contains(QStringLiteral("--smoke-test"))) {
-        QTimer::singleShot(300, &app, [&engine] {
-            if (!engine.rootObjects().isEmpty())
-                engine.rootObjects().first()->setProperty("page", QStringLiteral("links"));
-        });
-        QTimer::singleShot(1000, &app, [&app, &engine] {
-            auto *root = engine.rootObjects().isEmpty() ? nullptr : engine.rootObjects().first();
-            auto *loader = root ? root->findChild<QObject *>(QStringLiteral("linksLoader")) : nullptr;
-            if (!loader || loader->property("item").isNull()) {
-                qCritical() << "QML deck links page failed to load";
-                app.exit(4);
-            } else {
-                root->setProperty("page", QStringLiteral("editor"));
+    if(smoke) {
+        // Visit and verify every loader in sequence instead of racing timers.
+        const QStringList pages{"links","editor","device"};
+        const QStringList loaders{"linksLoader","editorLoader","deviceLoader"};
+        auto stage=std::make_shared<int>(0);
+        auto *timer=new QTimer(&app);
+        timer->setInterval(400);
+        auto *root=engine.rootObjects().first();
+        root->setProperty("page",pages.first());
+        QObject::connect(timer,&QTimer::timeout,&app,[&,timer,stage,pages,loaders,root] {
+            const int i=*stage;
+            auto *loader=root->findChild<QObject *>(loaders[i]);
+            if(qmlError || !loader || loader->property("item").isNull()) {
+                qCritical()<<"QML page failed smoke test:"<<pages[i];
+                timer->stop();app.exit(3);return;
             }
-        });
-        QTimer::singleShot(1500, &app, [&app, &engine] {
-            auto *root = engine.rootObjects().isEmpty() ? nullptr : engine.rootObjects().first();
-            if (root) root->setProperty("page", QStringLiteral("device"));
-        });
-        QTimer::singleShot(2300, &app, [&app, &engine] {
-            auto *root = engine.rootObjects().isEmpty() ? nullptr : engine.rootObjects().first();
-            auto *loader = root ? root->findChild<QObject *>(QStringLiteral("deviceLoader")) : nullptr;
-            if (!loader || loader->property("item").isNull()) {
-                qCritical() << "QML device sync page failed to load";
-                app.exit(5);
-            } else {
-                root->setProperty("page", QStringLiteral("editor"));
+            if(++*stage==pages.size()) {
+                timer->stop();app.quit();return;
             }
+            root->setProperty("page",pages[*stage]);
         });
-        QTimer::singleShot(3400, &app, [&app, &engine] {
-            auto *root = engine.rootObjects().isEmpty() ? nullptr : engine.rootObjects().first();
-            auto *loader = root ? root->findChild<QObject *>(QStringLiteral("editorLoader")) : nullptr;
-            if (!loader || loader->property("item").isNull()) {
-                qCritical() << "QML deck editor failed to load";
-                app.exit(3);
-            } else {
-                app.quit();
-            }
-        });
+        timer->start();
     }
 
     return app.exec();

@@ -154,6 +154,7 @@ Item {
                             Image {
                                 anchors.fill: parent
                                 source: profile.artworkUrl || ""
+                                asynchronous: true
                                 sourceSize.width: 128
                                 sourceSize.height: 160
                                 fillMode: Image.PreserveAspectCrop

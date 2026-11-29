@@ -10,7 +10,8 @@ DIST_DIR="dist/windows"
 
 echo "==> Building Windows x64 executable with Qt/MinGW in Docker"
 # Never reuse the prior Linux or MSVC CMake caches.
-cmake -S . -B "$BUILD_DIR" -G Ninja -DCMAKE_BUILD_TYPE=Release
+# Native Windows CI runs persistence tests; skip unused cross-built tests.
+cmake -S . -B "$BUILD_DIR" -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
 cmake --build "$BUILD_DIR" --config Release --parallel 2
 
 APP="$BUILD_DIR/MTGTrackerDesktop.exe"

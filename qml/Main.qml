@@ -59,7 +59,10 @@ ApplicationWindow {
         while(libraryRows.count>wanted.length) libraryRows.remove(libraryRows.count-1)
     }
     onVisibleDecksChanged: Qt.callLater(updateLibraryRows)
-    Component.onCompleted: updateLibraryRows()
+    Component.onCompleted: {
+        updateLibraryRows()
+        if (deckStore.lastError().length) showToast(deckStore.lastError())
+    }
     function filteredDecks() {
         var touch = revision
         var all = deckStore.allDecks()

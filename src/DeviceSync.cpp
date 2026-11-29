@@ -349,12 +349,7 @@ void sendToDevice(const QString &device, const QByteArray &payload, int deckCoun
                   const QVector<ArtworkTransfer> &artworks,
                   const QVector<IconTransfer> &icons,
                   const Progress &progress) {
-    const QRegularExpression validPort(QStringLiteral("^COM[0-9]{1,3}$"),
-                                       QRegularExpression::CaseInsensitiveOption);
-    if (!validPort.match(device.trimmed()).hasMatch())
-        throw std::runtime_error("Choose a valid serial port such as COM3.");
-
-    const QString portName = QStringLiteral("\\\\.\\") + device.trimmed().toUpper();
+    const QString portName = QStringLiteral("\\\\.\\") + device;
     const std::wstring wideName = portName.toStdWString();
     PortHandle port;
     port.handle = CreateFileW(wideName.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr,
@@ -516,7 +511,7 @@ void sendToDevice(const QString &device, const QByteArray &payload, int deckCoun
 } // namespace
 
 DeviceSync::DeviceSync(QObject *parent) : QObject(parent) {
-    m_lastPort=QSettings().value(QStringLiteral("device/lastPort")).toString();
+    m_lastPort=QSettings().value(QStringLiteral("device/lastPort")).toString().trimmed().toUpper();
     refreshPorts();
 }
 
@@ -578,8 +573,13 @@ void DeviceSync::complete(bool success, const QString &detail, int deckCount) {
 
 void DeviceSync::sync(const QString &port, const QVariantList &decks) {
     if (m_busy) return;
-    const QString chosen=port.trimmed();
-    if(!chosen.isEmpty() && chosen!=m_lastPort) {
+    const QString chosen=port.trimmed().toUpper();
+    const QRegularExpression portPattern(QStringLiteral("^COM[0-9]{1,3}$"));
+    if(!portPattern.match(chosen).hasMatch()) {
+        complete(false,QStringLiteral("Choose a valid serial port such as COM3."),0);
+        return;
+    }
+    if(chosen!=m_lastPort) {
         m_lastPort=chosen;
         QSettings().setValue(QStringLiteral("device/lastPort"),m_lastPort);
         emit lastPortChanged();
@@ -597,7 +597,7 @@ void DeviceSync::sync(const QString &port, const QVariantList &decks) {
     struct Result { bool success = false; QString detail; };
     auto result = std::make_shared<Result>();
 
-    QThread *thread = QThread::create([this, port, decks, deckCount, result] {
+    QThread *thread = QThread::create([this, chosen, decks, deckCount, result] {
         auto progress = [this](int percent, const QString &message) {
             QMetaObject::invokeMethod(this, [this, percent, message] {
                 updateProgress(percent, message);
@@ -611,7 +611,7 @@ void DeviceSync::sync(const QString &port, const QVariantList &decks) {
             const QByteArray payload=buildPayload(decks,problem,icons);
             if(payload.isEmpty()) throw std::runtime_error(problem.toStdString());
             QVector<ArtworkTransfer> artworks = prepareArtwork(decks);
-            sendToDevice(port, payload, deckCount, artworks, icons, progress);
+            sendToDevice(chosen, payload, deckCount, artworks, icons, progress);
             result->success = true;
             result->detail = QStringLiteral(
                 "Verified: %1 deck profiles, %2 commander images and %3 custom icons stored on ESP32-S3.")
