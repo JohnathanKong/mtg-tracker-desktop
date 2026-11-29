@@ -115,7 +115,8 @@ QByteArray buildPayload(const QVariantList &profiles, QString &problem) {
             {QStringLiteral("commander"), commander},
             {QStringLiteral("colors"), QJsonArray::fromStringList(colors)},
             {QStringLiteral("trackers"), trackerArray},
-            {QStringLiteral("customTrackers"), customArray}
+            {QStringLiteral("customTrackers"), customArray},
+            {QStringLiteral("startingValues"), QJsonObject::fromVariantMap(deck.value(QStringLiteral("startingValues")).toMap())}
         });
     }
 

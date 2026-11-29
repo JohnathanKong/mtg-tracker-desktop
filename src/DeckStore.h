@@ -17,6 +17,7 @@ struct DeckProfile {
     QVariantList customTrackers;
     QStringList trackers;
     QStringList colors;
+    QVariantMap startingValues;
 };
 
 class DeckStore final : public QAbstractListModel {

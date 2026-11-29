@@ -15,6 +15,29 @@ Item {
     property var trackers: []
     property var colors: []
     property var customTrackers: []
+    property var startingValues: ({})
+    readonly property var startingRows: {
+        var rows = [{id:"life", label:"Life"},
+                    {id:"commander_damage", label:"Commander damage per opponent"}]
+        var all = basicTrackers.concat(mechanicTrackers, statusTrackers, extraTrackers, customTrackers)
+        for (var i=0; i<trackers.length; ++i) {
+            var key=trackers[i]
+            if (key === "life" || key === "commander_damage") continue
+            var def=all.find(function(t) { return t.id === key })
+            rows.push({id:key, label:def ? def.label : key})
+        }
+        return rows
+    }
+
+    function startingValue(id) {
+        return startingValues[id] === undefined ? (id === "life" ? 40 : 0) : startingValues[id]
+    }
+    function setStartingValue(id, value) {
+        var next={}
+        for (var key in startingValues) next[key]=startingValues[key]
+        next[id]=value
+        startingValues=next
+    }
     property bool creating: profileId.length === 0
 
     property var basicTrackers: [
@@ -63,6 +86,7 @@ Item {
             return id !== "life" && id !== "commander_damage"
         }) : []
         colors = (d.colors || []).slice()
+        startingValues = d.startingValues || ({})
         customTrackers = (d.customTrackers || []).map(function(c) { return {id:c.id, label:c.label} })
         newCustomName.text = ""
         customValidation.text = ""
@@ -141,6 +165,7 @@ Item {
             deckUrl: deckListUrl.text.trim(),
             customTrackers: customTrackers,
             trackers: trackers,
+            startingValues: startingValues,
             colors: colors
         })
         if (id) saved(id)
@@ -694,6 +719,62 @@ Item {
                                     checked: editor.trackers.indexOf(modelData.id) !== -1
                                     onToggled: editor.toggleTracker(modelData.id)
                                 }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                width: parent.width
+                height: defaultsColumn.implicitHeight + 38
+                radius: 14
+                color: "#121A25"
+                border.color: "#675238"
+                border.width: 1
+
+                Column {
+                    id: defaultsColumn
+                    x: 20
+                    y: 19
+                    width: parent.width - 40
+                    spacing: 12
+                    Text {
+                        text: "Starting Values"
+                        color: "#F5E9D8"
+                        font.family: "Segoe UI"
+                        font.pixelSize: 17
+                        font.bold: true
+                    }
+                    Text {
+                        width: parent.width
+                        wrapMode: Text.WordWrap
+                        text: "Applied only when you start a new game. Life defaults to 40; other counters default to 0."
+                        color: "#9BA8BA"
+                        font.family: "Segoe UI"
+                        font.pixelSize: 12
+                    }
+                    Repeater {
+                        model: editor.startingRows
+                        RowLayout {
+                            required property var modelData
+                            width: defaultsColumn.width
+                            spacing: 12
+                            Text {
+                                Layout.fillWidth: true
+                                text: modelData.label
+                                color: "#F5E9D8"
+                                font.family: "Segoe UI"
+                                font.pixelSize: 14
+                                elide: Text.ElideRight
+                            }
+                            SpinBox {
+                                Layout.preferredWidth: 144
+                                from: modelData.id === "life" ? -999 : 0
+                                to: modelData.id === "commander_damage" ? 999 : 9999
+                                value: editor.startingValue(modelData.id)
+                                editable: true
+                                onValueModified: editor.setStartingValue(modelData.id, value)
                             }
                         }
                     }

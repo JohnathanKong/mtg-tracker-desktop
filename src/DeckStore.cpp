@@ -120,6 +120,7 @@ QVariantMap DeckStore::toMap(const DeckProfile &d) {
         {QStringLiteral("customTrackers"), d.customTrackers},
         {QStringLiteral("artworkUrl"), imageUrl(d.artwork)},
         {QStringLiteral("trackers"), d.trackers},
+        {QStringLiteral("startingValues"), d.startingValues},
         {QStringLiteral("colors"), d.colors},
         {QStringLiteral("trackerCount"), d.trackers.size()}
     };
@@ -150,6 +151,16 @@ DeckProfile DeckStore::fromMap(const QVariantMap &map) {
     }
     d.trackers = tracker_policy::withoutRetired(uniqueValues(strings(map.value(QStringLiteral("trackers")))));
     d.colors = uniqueValues(strings(map.value(QStringLiteral("colors"))));
+    const auto values=map.value(QStringLiteral("startingValues")).toMap();
+    for(auto it=values.cbegin();it!=values.cend();++it) {
+        const QString key=it.key();
+        const bool life=key==QStringLiteral("life");
+        const bool damage=key==QStringLiteral("commander_damage");
+        if(!life && !damage && !d.trackers.contains(key)) continue;
+        bool ok=false;
+        const int value=it.value().toInt(&ok);
+        if(ok) d.startingValues.insert(key,std::clamp(value,life?-999:0,damage?999:9999));
+    }
     return d;
 }
 
@@ -207,7 +218,8 @@ bool DeckStore::persist() {
             {QStringLiteral("commander"), d.commander},
             {QStringLiteral("artwork"), d.artwork},
             {QStringLiteral("deckUrl"), d.deckUrl},
-            {QStringLiteral("customTrackers"), QJsonArray::fromVariantList(d.customTrackers)}
+            {QStringLiteral("customTrackers"), QJsonArray::fromVariantList(d.customTrackers)},
+            {QStringLiteral("startingValues"), QJsonObject::fromVariantMap(d.startingValues)}
         };
         QJsonArray trackers;
         for (const auto &tracker : d.trackers) trackers.append(tracker);
