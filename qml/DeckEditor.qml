@@ -731,7 +731,7 @@ Item {
             DefinitionEditor {
                 width: parent.width
                 heading: "Binary Emblems"
-                description: "Create named on/off effects for this deck with your own icons. Device support is not yet available."
+                description: "Create named on/off effects for this deck with your own icons. Toggle them on the device in Active Effects."
                 kind: "emblem"
                 definitions: editor.customEmblems
                 onDefinitionsChangedByUser: function(entries) { editor.customEmblems=entries }

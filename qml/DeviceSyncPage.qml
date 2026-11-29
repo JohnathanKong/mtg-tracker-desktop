@@ -235,7 +235,7 @@ Item {
                                 font.bold: true
                             }
                             Text {
-                                text: "Decks, counters and uploaded commander artwork"
+                                text: "Decks, counters, emblems and uploaded artwork"
                                 color: "#9BA9BC"
                                 font.family: "Segoe UI"
                                 font.pixelSize: 11
@@ -297,7 +297,7 @@ Item {
                     return (d.customEmblems || []).length > 0 ||
                         (d.customTrackers || []).some(function(c) { return !!c.icon })
                 })
-                text: "Custom counter names sync today. Uploaded icons and custom emblems remain on desktop until device support is added."
+                text: "Custom counter icons and binary emblems will be transferred. Use firmware that supports custom icons."
                 color: "#E7BE7D"
                 font.pixelSize: 12
             }

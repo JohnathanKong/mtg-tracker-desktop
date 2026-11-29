@@ -49,7 +49,35 @@ QStringList list(const QVariant &value) {
     return value.toStringList();
 }
 
-QByteArray buildPayload(const QVariantList &profiles, QString &problem) {
+struct IconTransfer {
+    QString ref;
+    QByteArray pixels;
+};
+// Serialize actual straight RGBA bytes, independent of Qt/CPU byte order.
+// The imported PNG is already normalized to 24px. Fail before any serial
+// transfer if an image was moved, deleted, or modified into another size.
+QString prepareIcon(const QString &source,QVector<IconTransfer> &icons) {
+    QImageReader reader(source);
+    if(reader.size()!=QSize(24,24))
+        throw std::runtime_error("Custom icon must be a readable 24x24 PNG. Reimport the icon in the deck editor.");
+    const QImage image=reader.read().convertToFormat(QImage::Format_RGBA8888);
+    if(image.size()!=QSize(24,24))
+        throw std::runtime_error("Could not decode custom icon. Reimport it in the deck editor.");
+    QByteArray bytes;
+    bytes.reserve(24*24*4);
+    for(int y=0;y<24;++y)
+        bytes.append(reinterpret_cast<const char *>(image.constScanLine(y)),24*4);
+    const quint32 crc=crc32(bytes);
+    if(!crc) throw std::runtime_error("Icon checksum is reserved; choose a different icon.");
+    const QString ref=hexCrc(crc);
+    for(const auto &existing:icons) if(existing.ref==ref) {
+        if(existing.pixels!=bytes) throw std::runtime_error("Two different icons have the same checksum; choose a different image.");
+        return ref;
+    }
+    icons.append(IconTransfer{ref,bytes});
+    return ref;
+}
+QByteArray buildPayload(const QVariantList &profiles, QString &problem,QVector<IconTransfer> &icons) {
     if (profiles.size() > 100) {
         problem = QStringLiteral("Maximum 100 decks per transfer.");
         return {};
@@ -97,9 +125,37 @@ QByteArray buildPayload(const QVariantList &profiles, QString &problem) {
                 problem = QStringLiteral("A custom tracker has an invalid name or ID.");
                 return {};
             }
-            customArray.append(QJsonObject{
+            QJsonObject definition{
                 {QStringLiteral("id"), customId},
                 {QStringLiteral("label"), label}
+            };
+            const QString icon=custom.value(QStringLiteral("icon")).toString();
+            if(!icon.isEmpty())
+                definition.insert(QStringLiteral("iconRef"),prepareIcon(icon,icons));
+            customArray.append(definition);
+        }
+        QJsonArray emblemArray;
+        const auto emblems=deck.value(QStringLiteral("customEmblems")).toList();
+        if(emblems.size()>100) {
+            problem=QStringLiteral("Maximum 100 custom emblems per deck.");
+            return {};
+        }
+        QStringList emblemIds;
+        for(const auto &entry:emblems) {
+            const auto emblem=entry.toMap();
+            const auto emblemId=emblem.value(QStringLiteral("id")).toString();
+            const auto label=emblem.value(QStringLiteral("label")).toString();
+            const auto icon=emblem.value(QStringLiteral("icon")).toString();
+            if(emblemId.isEmpty() || label.isEmpty() || !fits(emblemId) ||
+                !fits(label) || icon.isEmpty() || emblemIds.contains(emblemId)) {
+                problem=QStringLiteral("A custom emblem needs a unique ID, a name and an icon.");
+                return {};
+            }
+            emblemIds.append(emblemId);
+            emblemArray.append(QJsonObject{
+                {QStringLiteral("id"),emblemId},
+                {QStringLiteral("label"),label},
+                {QStringLiteral("iconRef"),prepareIcon(icon,icons)}
             });
         }
 
@@ -117,6 +173,7 @@ QByteArray buildPayload(const QVariantList &profiles, QString &problem) {
             {QStringLiteral("colors"), QJsonArray::fromStringList(colors)},
             {QStringLiteral("trackers"), trackerArray},
             {QStringLiteral("customTrackers"), customArray},
+            {QStringLiteral("customEmblems"), emblemArray},
             {QStringLiteral("startingValues"), QJsonObject::fromVariantMap(deck.value(QStringLiteral("startingValues")).toMap())}
         });
     }
@@ -290,6 +347,7 @@ void expectReply(HANDLE port, const QString &expected, DWORD timeoutMs = 5000) {
 template<typename Progress>
 void sendToDevice(const QString &device, const QByteArray &payload, int deckCount,
                   const QVector<ArtworkTransfer> &artworks,
+                  const QVector<IconTransfer> &icons,
                   const Progress &progress) {
     const QRegularExpression validPort(QStringLiteral("^COM[0-9]{1,3}$"),
                                        QRegularExpression::CaseInsensitiveOption);
@@ -376,6 +434,34 @@ void sendToDevice(const QString &device, const QByteArray &payload, int deckCoun
                 .arg(capabilities).toStdString());
     }
 
+    if(!icons.isEmpty()) {
+        // The legacy capability reply remains unchanged. Only a library
+        // with uploaded icons requires this additional handshake.
+        sendLine(port.handle,"MTG1 CAPS ICON");
+        try {
+            expectReply(port.handle,QStringLiteral("MTG1 CAPS ICON RGBA8888 24 24 1024"),5000);
+        } catch(const std::exception &) {
+            throw std::runtime_error("This device does not support custom icons/emblems. Flash the updated firmware before syncing.");
+        }
+        // Commit immutable icon files before the JSON that references them.
+        // A failed icon transfer cannot replace the existing deck library.
+        for(int i=0;i<icons.size();++i) {
+            const auto &icon=icons[i];
+            progress(3,QStringLiteral("Sending custom icon %1 of %2...").arg(i+1).arg(icons.size()));
+            sendLine(port.handle,QStringLiteral("MTG1 ICON %1 %2 %1")
+                .arg(icon.ref).arg(icon.pixels.size()).toLatin1());
+            expectReply(port.handle,QStringLiteral("MTG1 OK"));
+            for(int offset=0;offset<icon.pixels.size();offset+=kChunkSize) {
+                const QByteArray chunk=icon.pixels.mid(offset,kChunkSize);
+                sendLine(port.handle,"MTG1 CHUNK "+QByteArray::number(chunk.size()));
+                writeBytes(port.handle,chunk);
+                expectReply(port.handle,QStringLiteral("MTG1 NEXT %1")
+                    .arg(offset+chunk.size()),5000);
+            }
+            sendLine(port.handle,"MTG1 COMMIT");
+            expectReply(port.handle,QStringLiteral("MTG1 ICON STORED %1 %1").arg(icon.ref),12000);
+        }
+    }
     const QString checksum = hexCrc(crc32(payload));
     progress(5, QStringLiteral("Device connected; preparing transfer..."));
     sendLine(port.handle,
@@ -423,8 +509,8 @@ void sendToDevice(const QString &device, const QByteArray &payload, int deckCoun
                  QStringLiteral("Artwork %1/%2 verified on device.")
                    .arg(artIndex + 1).arg(artworks.size()));
     }
-    progress(100, QStringLiteral("Sync verified: %1 decks, %2 artworks stored.")
-                      .arg(deckCount).arg(artworks.size()));
+    progress(100, QStringLiteral("Sync verified: %1 decks, %2 artworks, %3 custom icons stored.")
+                      .arg(deckCount).arg(artworks.size()).arg(icons.size()));
 }
 #endif
 } // namespace
@@ -503,13 +589,6 @@ void DeviceSync::sync(const QString &port, const QVariantList &decks) {
         return;
     }
 
-    QString problem;
-    const QByteArray payload = buildPayload(decks, problem);
-    if (payload.isEmpty()) {
-        complete(false, problem, 0);
-        return;
-    }
-
     m_busy = true;
     emit busyChanged();
     updateProgress(0, QStringLiteral("Preparing %1 deck profiles...").arg(decks.size()));
@@ -518,7 +597,7 @@ void DeviceSync::sync(const QString &port, const QVariantList &decks) {
     struct Result { bool success = false; QString detail; };
     auto result = std::make_shared<Result>();
 
-    QThread *thread = QThread::create([this, port, payload, decks, deckCount, result] {
+    QThread *thread = QThread::create([this, port, decks, deckCount, result] {
         auto progress = [this](int percent, const QString &message) {
             QMetaObject::invokeMethod(this, [this, percent, message] {
                 updateProgress(percent, message);
@@ -527,19 +606,17 @@ void DeviceSync::sync(const QString &port, const QVariantList &decks) {
 
         try {
 #ifdef Q_OS_WIN
+            QString problem;
+            QVector<IconTransfer> icons;
+            const QByteArray payload=buildPayload(decks,problem,icons);
+            if(payload.isEmpty()) throw std::runtime_error(problem.toStdString());
             QVector<ArtworkTransfer> artworks = prepareArtwork(decks);
-            sendToDevice(port, payload, deckCount, artworks, progress);
+            sendToDevice(port, payload, deckCount, artworks, icons, progress);
             result->success = true;
-            if (artworks.isEmpty()) {
-                result->detail = QStringLiteral(
-                    "Verified: %1 deck profiles, 0 commander images. "
-                    "Open a deck, import its artwork, save it, and sync again.")
-                    .arg(deckCount);
-            } else {
-                result->detail = QStringLiteral(
-                    "Verified: %1 deck profiles and %2 commander images stored on ESP32-S3.")
-                    .arg(deckCount).arg(artworks.size());
-            }
+            result->detail = QStringLiteral(
+                "Verified: %1 deck profiles, %2 commander images and %3 custom icons stored on ESP32-S3.")
+                .arg(deckCount).arg(artworks.size()).arg(icons.size());
+            if(artworks.isEmpty()) result->detail+=QStringLiteral(" Import commander artwork to display it on the device.");
 #else
             result->detail = QStringLiteral("USB COM sync currently requires Windows.");
 #endif
