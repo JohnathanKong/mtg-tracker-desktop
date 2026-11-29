@@ -159,26 +159,44 @@ QVector<ArtworkTransfer> prepareArtwork(const QVariantList &profiles) {
             throw std::runtime_error("Could not decode commander artwork: " +
                                      QFileInfo(source).fileName().toStdString());
 
-        // The round game HUD now reserves the upper half for the art. Fit
-        // the entire uploaded image into that banner WITHOUT center-cropping.
-        // A dimmed fill drawn from the same artwork avoids empty side bars
-        // when the original image is a tall card portrait.
-        QImage banner(360, 360, QImage::Format_RGB32);
-        banner.fill(QColor(8, 17, 22));
+        // Remove only narrow, nearly uniform white/transparent padding at
+        // the source perimeter. Never trim ordinary bright picture content.
+        // A cap prevents a largely white image from being cropped away.
+        image=image.convertToFormat(QImage::Format_ARGB32);
+        int left=0,top=0,right=image.width(),bottom=image.height();
+        const int maxX=image.width()/10,maxY=image.height()/10;
+        auto blank=[](QRgb p) {
+            return qAlpha(p)<16 || (qRed(p)>=248 && qGreen(p)>=248 && qBlue(p)>=248);
+        };
+        auto blankRow=[&](int y) {
+            int count=0;
+            for(int x=left;x<right;++x) if(blank(image.pixel(x,y))) ++count;
+            return count*100 >= (right-left)*99;
+        };
+        auto blankColumn=[&](int x) {
+            int count=0;
+            for(int y=top;y<bottom;++y) if(blank(image.pixel(x,y))) ++count;
+            return count*100 >= (bottom-top)*99;
+        };
+        while(top<maxY && blankRow(top)) ++top;
+        while(image.height()-bottom<maxY && blankRow(bottom-1)) --bottom;
+        while(left<maxX && blankColumn(left)) ++left;
+        while(image.width()-right<maxX && blankColumn(right-1)) --right;
+        if(left || top || right!=image.width() || bottom!=image.height())
+            image=image.copy(left,top,right-left,bottom-top);
+
+        // Single aspect-preserving cover crop. No fitted foreground,
+        // blurred duplicate, white letterbox, or overlapping image.
+        QImage banner(360,360,QImage::Format_RGB32);
+        banner.fill(QColor(8,17,22));
+        const QImage cover=image.scaled(360,205,Qt::KeepAspectRatioByExpanding,
+                                        Qt::SmoothTransformation);
+        const int coverX=(cover.width()-360)/2;
+        const int coverY=(cover.height()-205)/2;
         QPainter painter(&banner);
-        painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
-        QImage cover = image.scaled(360, 205, Qt::KeepAspectRatioByExpanding,
-                                    Qt::SmoothTransformation);
-        const int coverX = (cover.width() - 360) / 2;
-        const int coverY = (cover.height() - 205) / 2;
-        painter.drawImage(0, 0, cover.copy(coverX, coverY, 360, 205));
-        painter.fillRect(0, 0, 360, 205, QColor(6, 13, 20, 140));
-        const QImage fitted = image.scaled(346, 184, Qt::KeepAspectRatio,
-                                           Qt::SmoothTransformation);
-        painter.drawImage((360 - fitted.width()) / 2,
-                          (194 - fitted.height()) / 2, fitted);
+        painter.drawImage(0,0,cover.copy(coverX,coverY,360,205));
         painter.end();
-        image = std::move(banner);
+        image=std::move(banner);
         QByteArray pixels;
         pixels.reserve(360 * 360 * 2);
         for (int y = 0; y < 360; ++y) {
