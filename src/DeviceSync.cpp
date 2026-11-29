@@ -2,6 +2,7 @@
 #include "TrackerPolicy.h"
 
 #include <QJsonArray>
+#include <QDateTime>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QFileInfo>
@@ -356,6 +357,18 @@ void sendToDevice(const QString &device, const QByteArray &payload, int deckCoun
                 .arg(capabilities).toStdString());
     }
 
+    // Optional capability negotiation keeps older firmware compatible.
+    // An old device rejects only this query with COMMAND, then accepts
+    // the ordinary library transfer exactly as before.
+    bool hasClock=false;
+    sendLine(port.handle,"MTG1 CAPS TIME");
+    try {
+        expectReply(port.handle,QStringLiteral("MTG1 CAPS TIME"));
+        hasClock=true;
+    } catch(const std::runtime_error &error) {
+        if (std::string(error.what())!="Device rejected transfer: COMMAND") throw;
+    }
+
     const QString checksum = hexCrc(crc32(payload));
     progress(5, QStringLiteral("Device connected; preparing transfer..."));
     sendLine(port.handle,
@@ -402,6 +415,14 @@ void sendToDevice(const QString &device, const QByteArray &payload, int deckCoun
         progress(96 + int((4.0 * (artIndex + 1)) / artworks.size()),
                  QStringLiteral("Artwork %1/%2 verified on device.")
                    .arg(artIndex + 1).arg(artworks.size()));
+    }
+    if (hasClock) {
+        // Capture the PC's current local wall time after the potentially long
+        // art transfer; device uses its own running clock from this point.
+        const auto local=QDateTime::currentDateTime();
+        const qint64 seconds=local.toSecsSinceEpoch()+local.offsetFromUtc();
+        sendLine(port.handle,"MTG1 TIME "+QByteArray::number(seconds));
+        expectReply(port.handle,QStringLiteral("MTG1 TIME OK"));
     }
     progress(100, QStringLiteral("Sync verified: %1 decks, %2 artworks stored.")
                       .arg(deckCount).arg(artworks.size()));
