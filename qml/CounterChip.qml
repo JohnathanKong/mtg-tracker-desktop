@@ -4,6 +4,7 @@ Item {
     id: chip
     property string label: ""
     property string iconId: "custom"
+    property string customIconUrl: ""
     readonly property var iconOrder: ["poison","rad","commander_deaths","experience","energy","treasures","storm","tickets","speed","ring","dungeon","monarch","initiative","citys_blessing","day_night","emblems","mana_pool","turn","custom"]
     readonly property var manaOrder: ["mana_blue","mana_red","mana_green","mana_black","mana_white"]
     readonly property int manaIndex: manaOrder.indexOf(iconId)
@@ -30,8 +31,6 @@ Item {
         color: chip.checked ? "#302C26" : hover.containsMouse ? "#202936" : "#151D28"
         border.color: chip.checked ? "#D5A956" : hover.containsMouse ? "#53617A" : "#2B3443"
         border.width: chip.checked ? 1.4 : 1
-        Behavior on color { ColorAnimation { duration: 130 } }
-        Behavior on border.color { ColorAnimation { duration: 130 } }
     }
 
     // The same 24px native sprites and exact colors as the ESP32.
@@ -45,6 +44,7 @@ Item {
         height: 24
         clip: true
         Image {
+            visible: !chip.customIconUrl
             source: chip.commanderIndex >= 0 ? "qrc:/assets/tracker_icons/commander_atlas.png" :
                     chip.manaIndex >= 0 ? "qrc:/assets/tracker_icons/mana_atlas.png" :
                     "qrc:/assets/tracker_icons/atlas.png"
@@ -54,6 +54,15 @@ Item {
             height: (chip.commanderIndex >= 0 ? chip.commanderOrder.length : chip.manaIndex >= 0 ? chip.manaOrder.length : chip.iconOrder.length) * 24
             fillMode: Image.Stretch
             smooth: true
+        }
+        Image {
+            anchors.fill: parent
+            source: chip.customIconUrl
+            visible: !!chip.customIconUrl
+            fillMode: Image.PreserveAspectFit
+            asynchronous: true
+            sourceSize.width: 24
+            sourceSize.height: 24
         }
     }
 

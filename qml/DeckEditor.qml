@@ -15,6 +15,7 @@ Item {
     property var trackers: []
     property var colors: []
     property var customTrackers: []
+    property var customEmblems: []
     property var startingValues: ({})
     readonly property var startingRows: {
         var rows = [{id:"life", label:"Life"},
@@ -24,19 +25,19 @@ Item {
             var key=trackers[i]
             if (key === "life" || key === "commander_damage") continue
             var def=all.find(function(t) { return t.id === key })
-            rows.push({id:key, label:def ? def.label : key})
+            rows.push({id:key, label:def ? def.label : key,
+                       icon:def && def.icon ? def.icon : "", custom:!!def && customTrackers.some(function(c) {return c.id===key})})
         }
         return rows
     }
 
-    function moveTracker(index, offset) {
-        var destination = index + offset
-        if (index < 0 || index >= trackers.length ||
-                destination < 0 || destination >= trackers.length) return
-        var next = trackers.slice()
-        var item = next.splice(index, 1)[0]
-        next.splice(destination, 0, item)
-        trackers = next
+    function reorderTracker(id, target) {
+        var next=trackers.slice()
+        var source=next.indexOf(id)
+        if (source < 0 || target < 0 || target >= next.length || source === target) return
+        next.splice(source,1)
+        next.splice(target,0,id)
+        trackers=next
     }
 
     function startingValue(id) {
@@ -97,9 +98,9 @@ Item {
         }) : []
         colors = (d.colors || []).slice()
         startingValues = d.startingValues || ({})
-        customTrackers = (d.customTrackers || []).map(function(c) { return {id:c.id, label:c.label} })
-        newCustomName.text = ""
-        customValidation.text = ""
+        customTrackers = (d.customTrackers || []).slice()
+        customEmblems = (d.customEmblems || []).slice()
+        validationMessage.text = ""
         pageScroll.contentY = 0
         deckName.forceActiveFocus()
     }
@@ -112,45 +113,12 @@ Item {
         trackers = next
     }
 
-    function addCustomTracker() {
-        var label = newCustomName.text.trim()
-        if (!label) {
-            customValidation.text = "Enter a counter name before adding it."
-            return
-        }
-        if (customTrackers.some(function(c) { return c.label.toLowerCase() === label.toLowerCase() })) {
-            customValidation.text = "That custom tracker already exists."
-            return
-        }
-        if (customTrackers.length >= 100) {
-            customValidation.text = "A deck can have up to 100 custom trackers."
-            return
-        }
-        var id = "custom-" + Date.now().toString(36) + "-" + Math.floor(Math.random() * 0xFFFFFF).toString(36)
-        var next = customTrackers.slice()
-        next.push({ id: id, label: label })
-        customTrackers = next
-        trackers = trackers.concat([id]) // New custom trackers start enabled.
-        newCustomName.text = ""
-        customValidation.text = ""
-    }
-
-    function renameCustomTracker(id, value) {
-        var label = value.trim()
-        if (!label) {
-            customValidation.text = "A custom tracker needs a name."
-            return
-        }
-        var next = customTrackers.map(function(c) {
-            return c.id === id ? { id: c.id, label: label } : c
-        })
-        customTrackers = next
-        customValidation.text = ""
-    }
-
     function removeCustomTracker(id) {
-        customTrackers = customTrackers.filter(function(c) { return c.id !== id })
-        trackers = trackers.filter(function(t) { return t !== id })
+        customTrackers=customTrackers.filter(function(c) { return c.id !== id })
+        trackers=trackers.filter(function(t) { return t !== id })
+        var next={}
+        for (var key in startingValues) if(key !== id) next[key]=startingValues[key]
+        startingValues=next
     }
 
     function toggleColor(id) {
@@ -167,18 +135,26 @@ Item {
             return
         }
         validationMessage.text = ""
-        var id = deckStore.saveDeck({
+        if(deckStore.saving) return
+        deckStore.saveDeckAsync({
             id: profileId,
             name: deckName.text.trim(),
             commander: commanderName.text.trim(),
             artwork: artworkPath,
             deckUrl: deckListUrl.text.trim(),
             customTrackers: customTrackers,
+            customEmblems: customEmblems,
             trackers: trackers,
             startingValues: startingValues,
             colors: colors
         })
-        if (id) saved(id)
+    }
+    Connections {
+        target: deckStore
+        function onSaveFinished(id, error) {
+            if (error.length) validationMessage.text = error
+            else if (id.length) editor.saved(id)
+        }
     }
 
     function accentColor() {
@@ -198,7 +174,7 @@ Item {
             var path = deckStore.importArtwork(selectedFile)
             if (path) {
                 editor.artworkPath = path
-                editor.artworkUrl = selectedFile.toString()
+                editor.artworkUrl = deckStore.localImageUrl(path)
             }
         }
     }
@@ -206,6 +182,8 @@ Item {
     Flickable {
         id: pageScroll
         anchors.fill: parent
+        enabled: !deckStore.saving
+        interactive: orderList.dragIndex < 0
         clip: true
         contentWidth: width
         contentHeight: editorColumn.implicitHeight + 65
@@ -280,6 +258,8 @@ Item {
                     fillMode: Image.PreserveAspectCrop
                     opacity: .62
                     asynchronous: true
+                    sourceSize.width: 1280
+                    sourceSize.height: 720
                 }
 
                 Rectangle {
@@ -374,6 +354,8 @@ Item {
                             visible: status === Image.Ready
                             fillMode: Image.PreserveAspectCrop
                             asynchronous: true
+                            sourceSize.width: 540
+                            sourceSize.height: 600
                         }
                         Column {
                             anchors.centerIn: parent
@@ -597,7 +579,6 @@ Item {
                                     border.color: chosen ? "#FFF4D8" : "#525864"
                                     border.width: chosen ? 3 : 1
                                     scale: chosen ? 1.05 : 1
-                                    Behavior on scale { NumberAnimation { duration: 110 } }
                                     Text {
                                         anchors.centerIn: parent
                                         text: modelData.code
@@ -735,6 +716,30 @@ Item {
                 }
             }
 
+            DefinitionEditor {
+                width: parent.width
+                heading: "Custom Counters"
+                description: "Extras: create a named counter with an uploaded 24 × 24 icon."
+                kind: "counter"
+                definitions: editor.customTrackers
+                selectedIds: editor.trackers
+                onDefinitionsChangedByUser: function(entries) { editor.customTrackers=entries }
+                onAdded: function(id) { if(editor.trackers.indexOf(id)<0) editor.trackers=editor.trackers.concat([id]) }
+                onRemoved: function(id) { editor.removeCustomTracker(id) }
+                onToggleRequested: function(id) { editor.toggleTracker(id) }
+            }
+            DefinitionEditor {
+                width: parent.width
+                heading: "Binary Emblems"
+                description: "Create named on/off effects for this deck with your own icons. Device support is not yet available."
+                kind: "emblem"
+                definitions: editor.customEmblems
+                onDefinitionsChangedByUser: function(entries) { editor.customEmblems=entries }
+                onRemoved: function(id) {
+                    editor.customEmblems=editor.customEmblems.filter(function(c) { return c.id !== id })
+                }
+            }
+
             Rectangle {
                 width: parent.width
                 height: orderColumn.implicitHeight + 38
@@ -758,61 +763,128 @@ Item {
                     Text {
                         width: parent.width
                         wrapMode: Text.WordWrap
-                        text: "Arrange the selected counters in device display order. Each page shows two counters, left then right."
+                        text: "Drag and drop counters to reorder them. Each device page shows two counters, left then right."
                         color: "#9BA8BA"
                         font.family: "Segoe UI"
                         font.pixelSize: 12
                     }
                     Text {
                         visible: editor.trackers.length === 0
-                        text: "Select trackers above or add a custom tracker below."
+                        text: "Select trackers or add a custom counter above."
                         color: "#9BA8BA"
                         font.pixelSize: 12
                     }
-                    Repeater {
-                        model: editor.startingRows.slice(2)
-                        Rectangle {
-                            id: orderRow
-                            required property var modelData
-                            required property int index
-                            width: orderColumn.width
-                            height: 46
-                            radius: 8
-                            color: "#1B2735"
-                            border.color: "#303C4C"
-                            RowLayout {
-                                anchors.fill: parent
-                                anchors.leftMargin: 12
-                                anchors.rightMargin: 8
-                                spacing: 10
-                                Text {
-                                    Layout.preferredWidth: 90
-                                    text: "Page " + (Math.floor(orderRow.index / 2) + 1) +
-                                          (orderRow.index % 2 === 0 ? " · Left" : " · Right")
-                                    color: "#D6B67D"
-                                    font.pixelSize: 11
+                    Item {
+                        id: orderList
+                        width: orderColumn.width
+                        height: rows.length ? rows.length*stride-8 : 0
+                        property var rows: editor.startingRows.slice(2)
+                        property int stride: 54
+                        property int dragIndex: -1
+                        property int targetIndex: -1
+                        property real dragY: 0
+                        property real grabOffset: 0
+                        property real pointerY: 0
+                        function updateDrag(y) {
+                            pointerY=y
+                            dragY=Math.max(0,Math.min((rows.length-1)*stride,y-grabOffset))
+                            targetIndex=Math.max(0,Math.min(rows.length-1,Math.round(dragY/stride)))
+                        }
+                        function finish(commit) {
+                            if(dragIndex<0) return
+                            var id=rows[dragIndex].id
+                            var target=targetIndex
+                            dragIndex=-1
+                            targetIndex=-1
+                            if(commit) editor.reorderTracker(id,target)
+                        }
+                        Timer {
+                            interval: 16
+                            repeat: true
+                            running: orderList.dragIndex>=0
+                            onTriggered: {
+                                var p=orderList.mapToItem(pageScroll,0,orderList.pointerY)
+                                var dy=p.y<45 ? -12 : p.y>pageScroll.height-45 ? 12 : 0
+                                if(!dy) return
+                                var old=pageScroll.contentY
+                                pageScroll.contentY=Math.max(0,Math.min(pageScroll.contentHeight-pageScroll.height,old+dy))
+                                if(pageScroll.contentY!==old)
+                                    orderList.updateDrag(orderList.pointerY+pageScroll.contentY-old)
+                            }
+                        }
+                        Repeater {
+                            model: orderList.rows
+                            Rectangle {
+                                id: orderRow
+                                required property var modelData
+                                required property int index
+                                width: orderList.width
+                                height: 46
+                                radius: 8
+                                z: orderList.dragIndex===index ? 2 : 0
+                                y: {
+                                    var from=orderList.dragIndex, to=orderList.targetIndex
+                                    if(from===index) return orderList.dragY
+                                    var row=index
+                                    if(from>=0 && from<to && index>from && index<=to) row--
+                                    else if(from>=0 && to<from && index>=to && index<from) row++
+                                    return row*orderList.stride
                                 }
-                                Text {
-                                    Layout.fillWidth: true
-                                    text: orderRow.modelData.label
-                                    color: "#F5E9D8"
-                                    font.family: "Segoe UI"
-                                    font.pixelSize: 14
-                                    elide: Text.ElideRight
+                                color: orderList.dragIndex===index ? "#354353" : "#1B2735"
+                                border.color: orderList.dragIndex===index ? "#E6B96D" : "#303C4C"
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.margins: 10
+                                    spacing: 12
+                                    Text {
+                                        text: "⠿"
+                                        color: "#D6B67D"
+                                        font.pixelSize: 23
+                                    }
+                                    Text {
+                                        Layout.preferredWidth: 95
+                                        text: {
+                                            var n=orderList.dragIndex===orderRow.index ?
+                                                orderList.targetIndex : Math.round(orderRow.y/orderList.stride)
+                                            return "Page "+(Math.floor(n/2)+1)+(n%2===0?" · Left":" · Right")
+                                        }
+                                        color: "#D6B67D"
+                                        font.pixelSize: 11
+                                    }
+                                    Image {
+                                        Layout.preferredWidth: 24
+                                        Layout.preferredHeight: 24
+                                        visible: orderRow.modelData.custom && !!orderRow.modelData.icon
+                                        source: visible ? deckStore.localImageUrl(orderRow.modelData.icon) : ""
+                                        fillMode: Image.PreserveAspectFit
+                                        asynchronous: true
+                                    }
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: orderRow.modelData.label
+                                        color: "#F5E9D8"
+                                        font.family: "Segoe UI"
+                                        font.pixelSize: 14
+                                        elide: Text.ElideRight
+                                    }
                                 }
-                                Button {
-                                    text: "↑"
-                                    Layout.preferredWidth: 38
-                                    enabled: orderRow.index > 0
-                                    Accessible.name: "Move " + orderRow.modelData.label + " earlier"
-                                    onClicked: editor.moveTracker(orderRow.index, -1)
-                                }
-                                Button {
-                                    text: "↓"
-                                    Layout.preferredWidth: 38
-                                    enabled: orderRow.index + 1 < editor.trackers.length
-                                    Accessible.name: "Move " + orderRow.modelData.label + " later"
-                                    onClicked: editor.moveTracker(orderRow.index, 1)
+                                MouseArea {
+                                    anchors.fill: parent
+                                    preventStealing: true
+                                    cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                                    onPressed: function(mouse) {
+                                        orderList.grabOffset=mouse.y
+                                        orderList.dragIndex=orderRow.index
+                                        orderList.targetIndex=orderRow.index
+                                        orderList.dragY=orderRow.y
+                                        orderList.pointerY=orderRow.y+mouse.y
+                                    }
+                                    onPositionChanged: function(mouse) {
+                                        if(pressed && orderList.dragIndex===orderRow.index)
+                                            orderList.updateDrag(mapToItem(orderList,mouse.x,mouse.y).y)
+                                    }
+                                    onReleased: orderList.finish(true)
+                                    onCanceled: orderList.finish(false)
                                 }
                             }
                         }
@@ -878,191 +950,6 @@ Item {
 
             Rectangle {
                 width: parent.width
-                height: customColumn.implicitHeight + 38
-                radius: 14
-                color: "#121A25"
-                border.color: "#675238"
-                border.width: 1
-
-                Column {
-                    id: customColumn
-                    x: 20
-                    y: 19
-                    width: parent.width - 40
-                    spacing: 15
-
-                    Row {
-                        spacing: 12
-                        Text {
-                            text: "✎"
-                            color: "#E6B96D"
-                            font.pixelSize: 23
-                            anchors.verticalCenter: parent.verticalCenter
-                        }
-                        Text {
-                            text: "Custom Trackers"
-                            color: "#F5E9D8"
-                            font.family: "Segoe UI"
-                            font.pixelSize: 17
-                            font.bold: true
-                            anchors.verticalCenter: parent.verticalCenter
-                        }
-                        Text {
-                            text: "Give each tracker its own name. Add as many as your deck needs."
-                            color: "#8E9BAD"
-                            font.family: "Segoe UI"
-                            font.pixelSize: 11
-                            anchors.verticalCenter: parent.verticalCenter
-                        }
-                    }
-
-                    Row {
-                        width: parent.width
-                        spacing: 11
-                        height: 45
-
-                        TextField {
-                            id: newCustomName
-                            width: Math.min(490, parent.width - 154)
-                            height: parent.height
-                            maximumLength: 64
-                            placeholderText: "e.g. Goblins created, Treasures, Spell copies"
-                            placeholderTextColor: "#8291A4"
-                            color: "#FFF1E0"
-                            font.family: "Segoe UI"
-                            font.pixelSize: 13
-                            selectByMouse: true
-                            onAccepted: editor.addCustomTracker()
-                            background: Rectangle {
-                                radius: 10
-                                color: "#171F2B"
-                                border.color: newCustomName.activeFocus ? "#CCA368" : "#465064"
-                            }
-                        }
-
-                        Rectangle {
-                            width: 143; height: 45; radius: 10
-                            color: addCustomHover.containsMouse ? "#E8C176" : "#C69B56"
-                            Text {
-                                anchors.centerIn: parent
-                                text: "+  Add Tracker"
-                                color: "#20170F"
-                                font.family: "Segoe UI"
-                                font.pixelSize: 13
-                                font.bold: true
-                            }
-                            MouseArea {
-                                id: addCustomHover
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: editor.addCustomTracker()
-                            }
-                        }
-                    }
-
-                    Text {
-                        id: customValidation
-                        visible: text.length > 0
-                        color: "#F29B87"
-                        font.family: "Segoe UI"
-                        font.pixelSize: 12
-                    }
-
-                    Flow {
-                        width: parent.width
-                        spacing: 12
-                        visible: editor.customTrackers.length > 0
-                        Repeater {
-                            model: editor.customTrackers
-                            Rectangle {
-                                required property var modelData
-                                property string customId: modelData.id
-                                width: Math.min(480, customColumn.width)
-                                height: 112
-                                radius: 12
-                                color: "#1B2532"
-                                border.color: "#3A4B61"
-                                border.width: 1
-
-                                Column {
-                                    x: 13; y: 12
-                                    width: parent.width - 26
-                                    spacing: 8
-                                    Row {
-                                        width: parent.width
-                                        height: 47
-                                        spacing: 9
-                                        TextField {
-                                            id: customNameEdit
-                                            width: parent.width - 44
-                                            height: 42
-                                            text: modelData.label
-                                            maximumLength: 64
-                                            selectByMouse: true
-                                            color: "#F5E8D4"
-                                            font.family: "Segoe UI"
-                                            font.pixelSize: 13
-                                            background: Rectangle {
-                                                color: "#121B27"
-                                                radius: 7
-                                                border.color: customNameEdit.activeFocus ? "#D6AE67" : "#3C4B5D"
-                                            }
-                                            onEditingFinished: editor.renameCustomTracker(customId, text)
-                                        }
-                                        Rectangle {
-                                            width: 34; height: 36; radius: 7
-                                            color: removeCustomHover.containsMouse ? "#5F2830" : "#33212B"
-                                            border.color: "#854C57"
-                                            Text {
-                                                anchors.centerIn: parent
-                                                text: "×"
-                                                color: "#FFAAA6"
-                                                font.pixelSize: 22
-                                            }
-                                            MouseArea {
-                                                id: removeCustomHover
-                                                anchors.fill: parent
-                                                hoverEnabled: true
-                                                cursorShape: Qt.PointingHandCursor
-                                                onClicked: editor.removeCustomTracker(customId)
-                                            }
-                                        }
-                                    }
-                                    Row {
-                                        spacing: 10
-                                        CounterChip {
-                                            label: modelData.label
-                                            iconId: "custom"
-                                            checked: editor.trackers.indexOf(customId) !== -1
-                                            height: 40
-                                            onToggled: editor.toggleTracker(customId)
-                                        }
-                                        Text {
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            text: "Enable / disable"
-                                            color: "#8A98AB"
-                                            font.family: "Segoe UI"
-                                            font.pixelSize: 11
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    Text {
-                        visible: editor.customTrackers.length === 0
-                        text: "No custom trackers yet. Add one above to show it on this deck."
-                        color: "#8091A6"
-                        font.family: "Segoe UI"
-                        font.pixelSize: 12
-                    }
-                }
-            }
-
-            Rectangle {
-                width: parent.width
                 height: 1
                 color: "#374355"
             }
@@ -1074,12 +961,12 @@ Item {
 
                 Rectangle {
                     visible: !editor.creating
-                    width: 139; height: 48; radius: 10
+                    width: 152; height: 48; radius: 10
                     color: deleteHover.containsMouse ? "#381D26" : "#211821"
                     border.color: "#A64C50"
                     Text {
                         anchors.centerIn: parent
-                        text: "⌫  Delete deck"
+                        text: "Delete Deck"
                         color: "#FF8D85"
                         font.family: "Segoe UI"
                         font.pixelSize: 13
@@ -1094,7 +981,7 @@ Item {
                     }
                 }
 
-                Item { width: Math.max(10, editorColumn.width - (editor.creating ? 357 : 509)); height: 1 }
+                Item { width: Math.max(10, editorColumn.width - (editor.creating ? 357 : 522)); height: 1 }
 
                 Rectangle {
                     width: 154; height: 48; radius: 10
@@ -1125,7 +1012,7 @@ Item {
                     border.color: "#FFE3A3"
                     Text {
                         anchors.centerIn: parent
-                        text: editor.creating ? "✦  Create Deck" : "✓  Save Changes"
+                        text: deckStore.saving ? "Saving…" : editor.creating ? "✦  Create Deck" : "✓  Save Changes"
                         color: "#21170D"
                         font.family: "Segoe UI"
                         font.pixelSize: 14
@@ -1155,7 +1042,7 @@ Item {
         modal: true
         focus: true
         width: 395
-        height: 205
+        height: 230
         x: Math.round((editor.width-width)/2)
         y: Math.round((editor.height-height)/2)
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
@@ -1169,14 +1056,14 @@ Item {
         contentItem: Column {
             spacing: 17
             Text {
-                text: "Delete this deck?"
+                text: "Permanently delete this deck?"
                 color: "#F8EDDB"
                 font.family: "Georgia"
                 font.pixelSize: 22
                 font.bold: true
             }
             Text {
-                text: "This removes the deck profile. Imported artwork files are kept."
+                text: "Delete “" + deckName.text + "”? This removes its saved profile. Imported artwork files are kept."
                 width: parent.width
                 wrapMode: Text.WordWrap
                 color: "#B7C3CF"

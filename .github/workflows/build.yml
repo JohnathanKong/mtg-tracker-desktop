@@ -24,6 +24,8 @@ jobs:
         run: cmake -S . -B build/windows -G "Visual Studio 17 2022" -A x64 -DCMAKE_BUILD_TYPE=Release
       - name: Build
         run: cmake --build build/windows --config Release --parallel 2
+      - name: Deck store persistence tests
+        run: ctest --test-dir build/windows -C Release --output-on-failure
       - name: Bundle Qt and QML dependencies
         shell: pwsh
         run: |

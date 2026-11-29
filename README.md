@@ -130,3 +130,6 @@ The two projects are separate: this is the deck editor. ESP32 firmware lives at 
 ## Scope
 
 No Scryfall integration, no card catalog download, no live game counters, and **no ESP32 integration** yet. The library becomes illustrated after you import deck artwork. Empty cards use original abstract procedural artwork rather than copyrighted card art.
+
+### Deck editor updates
+Tracker Order supports drag-and-drop (including automatic scrolling near viewport edges). Saves run on a worker thread and are committed atomically before updating the library. The last attempted COM port is remembered across launches. Custom counters and binary emblems have a name and imported 24×24 PNG icon, stored with the deck. Existing custom counters without icons remain editable. Custom counter names still transfer using the existing firmware protocol; uploaded icon assets and custom emblems are desktop-only until compatible firmware support is added. The Device Sync page explicitly indicates this limitation. No device firmware changes are included.

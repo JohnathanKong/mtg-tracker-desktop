@@ -18,18 +18,22 @@ ApplicationWindow {
     property string toastMessage: ""
 
     function openEditor(id) {
+        if (deckStore.saving) return
         selectedDeck = id
         page = "editor"
     }
     function toLibrary() {
+        if (deckStore.saving) return
         page = "library"
         selectedDeck = ""
     }
     function toLinks() {
+        if (deckStore.saving) return
         page = "links"
         selectedDeck = ""
     }
     function toDevice() {
+        if (deckStore.saving) return
         page = "device"
         selectedDeck = ""
         deviceSync.refreshPorts()
@@ -38,6 +42,24 @@ ApplicationWindow {
         toastMessage = message
         toastTimer.restart()
     }
+    readonly property var visibleDecks: filteredDecks()
+    ListModel { id: libraryRows }
+    function updateLibraryRows() {
+        // Keep card delegates (and their artwork textures) alive when the
+        // saved profile list changes. Only insert, remove or move changed IDs.
+        var wanted=visibleDecks.map(function(d) { return d.id })
+        for(var i=0;i<wanted.length;++i) {
+            if(i<libraryRows.count && libraryRows.get(i).deckKey===wanted[i]) continue
+            var found=-1
+            for(var j=i+1;j<libraryRows.count;++j)
+                if(libraryRows.get(j).deckKey===wanted[i]) {found=j;break}
+            if(found>=0) libraryRows.move(found,i,1)
+            else libraryRows.insert(i,{deckKey:wanted[i]})
+        }
+        while(libraryRows.count>wanted.length) libraryRows.remove(libraryRows.count-1)
+    }
+    onVisibleDecksChanged: Qt.callLater(updateLibraryRows)
+    Component.onCompleted: updateLibraryRows()
     function filteredDecks() {
         var touch = revision
         var all = deckStore.allDecks()
@@ -220,7 +242,6 @@ ApplicationWindow {
             x: 12; y: 118; width: parent.width - 24
             height: 50; radius: 10
             color: navCreateHover.containsMouse ? "#202938" : "transparent"
-            Behavior on color { ColorAnimation { duration: 120 } }
             Row {
                 anchors.left: parent.left; anchors.leftMargin: 18
                 anchors.verticalCenter: parent.verticalCenter
@@ -593,13 +614,16 @@ ApplicationWindow {
                             property real cardWidth: (width - (columns - 1) * spacing) / columns
 
                             Repeater {
-                                model: window.filteredDecks()
+                                model: libraryRows
                                 DeckCard {
-                                    required property var modelData
+                                    required property string deckKey
                                     width: deckGrid.cardWidth
                                     height: 351
-                                    profile: modelData
-                                    onActivated: window.openEditor(modelData.id)
+                                    profile: {
+                                        var changed=window.revision
+                                        return deckStore.deck(deckKey)
+                                    }
+                                    onActivated: window.openEditor(deckKey)
                                 }
                             }
                         }
@@ -649,7 +673,7 @@ ApplicationWindow {
                         }
 
                         Text {
-                            visible: deckStore.count > 0 && window.filteredDecks().length === 0
+                            visible: deckStore.count > 0 && window.visibleDecks.length === 0
                             anchors.centerIn: parent
                             text: "No decks match your search."
                             color: "#A7B4C7"

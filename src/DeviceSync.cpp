@@ -12,6 +12,7 @@
 #include <QVector>
 #include <QMetaObject>
 #include <QRegularExpression>
+#include <QSettings>
 #include <QtGlobal>
 #include <memory>
 #include <stdexcept>
@@ -429,6 +430,7 @@ void sendToDevice(const QString &device, const QByteArray &payload, int deckCoun
 } // namespace
 
 DeviceSync::DeviceSync(QObject *parent) : QObject(parent) {
+    m_lastPort=QSettings().value(QStringLiteral("device/lastPort")).toString();
     refreshPorts();
 }
 
@@ -490,6 +492,12 @@ void DeviceSync::complete(bool success, const QString &detail, int deckCount) {
 
 void DeviceSync::sync(const QString &port, const QVariantList &decks) {
     if (m_busy) return;
+    const QString chosen=port.trimmed();
+    if(!chosen.isEmpty() && chosen!=m_lastPort) {
+        m_lastPort=chosen;
+        QSettings().setValue(QStringLiteral("device/lastPort"),m_lastPort);
+        emit lastPortChanged();
+    }
     if (decks.isEmpty()) {
         complete(false, QStringLiteral("Create at least one saved deck before syncing."), 0);
         return;

@@ -28,6 +28,7 @@ qt_add_resources(MTGTrackerDesktop "desktop_qml"
         qml/DeckCard.qml
         qml/CounterChip.qml
         qml/DeckEditor.qml
+        qml/DefinitionEditor.qml
         qml/DeckLinks.qml
         qml/DeviceSyncPage.qml
         assets/tracker_icons/atlas.png
@@ -44,4 +45,16 @@ if(MSVC)
     target_compile_options(MTGTrackerDesktop PRIVATE /W4 /EHsc)
 elseif(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(MTGTrackerDesktop PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+include(CTest)
+if(BUILD_TESTING)
+    qt_add_executable(DeckStoreTests
+        tests/DeckStoreTests.cpp
+        src/DeckStore.cpp
+        src/DeckStore.h
+    )
+    target_include_directories(DeckStoreTests PRIVATE src)
+    target_link_libraries(DeckStoreTests PRIVATE Qt6::Core Qt6::Gui)
+    add_test(NAME DeckStorePersistence COMMAND DeckStoreTests)
 endif()

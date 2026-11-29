@@ -8,6 +8,7 @@
 class DeviceSync final : public QObject {
     Q_OBJECT
     Q_PROPERTY(QStringList ports READ ports NOTIFY portsChanged)
+    Q_PROPERTY(QString lastPort READ lastPort NOTIFY lastPortChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
     Q_PROPERTY(int progress READ progress NOTIFY progressChanged)
     Q_PROPERTY(QString status READ status NOTIFY statusChanged)
@@ -16,6 +17,7 @@ public:
     ~DeviceSync() override;
 
     QStringList ports() const { return m_ports; }
+    QString lastPort() const { return m_lastPort; }
     bool busy() const { return m_busy; }
     int progress() const { return m_progress; }
     QString status() const { return m_status; }
@@ -25,6 +27,7 @@ public:
 
 signals:
     void portsChanged();
+    void lastPortChanged();
     void busyChanged();
     void progressChanged();
     void statusChanged();
@@ -35,6 +38,7 @@ private:
     void updateProgress(int percent, const QString &message);
     void complete(bool success, const QString &detail, int count);
     QStringList m_ports;
+    QString m_lastPort;
     QString m_status = QStringLiteral("Connect the ESP32-S3 over USB to get started.");
     bool m_busy = false;
     int m_progress = 0;

@@ -17,8 +17,6 @@ Item {
 
     width: 272
     height: 366
-    scale: hovering ? 1.018 : 1
-    Behavior on scale { NumberAnimation { duration: 145; easing.type: Easing.OutCubic } }
 
     Rectangle {
         anchors.fill: parent
@@ -26,7 +24,6 @@ Item {
         color: "#141B27"
         border.width: hovering ? 2 : 1
         border.color: hovering ? "#E3BE73" : "#354052"
-        Behavior on border.color { ColorAnimation { duration: 150 } }
     }
 
     Item {
@@ -82,6 +79,8 @@ Item {
             visible: status === Image.Ready
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
+            sourceSize.width: 480
+            sourceSize.height: 640
             cache: true
         }
 

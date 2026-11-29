@@ -131,10 +131,17 @@ Item {
                             enabled: !deviceSync.busy
                             font.family: "Segoe UI"
                             font.pixelSize: 14
-                            onModelChanged: {
-                                if (count > 0 && editText.length === 0)
+                            function restorePort() {
+                                var remembered = deviceSync.lastPort
+                                if (remembered.length) {
+                                    currentIndex = find(remembered)
+                                    editText = remembered
+                                } else if (count > 0 && !editText.length) {
                                     currentIndex = 0
+                                }
                             }
+                            Component.onCompleted: restorePort()
+                            onModelChanged: restorePort()
                             background: Rectangle {
                                 radius: 10
                                 color: "#1B2734"
@@ -283,6 +290,17 @@ Item {
                 }
             }
 
+            Text {
+                width: parent.width
+                wrapMode: Text.WordWrap
+                visible: page.profiles.some(function(d) {
+                    return (d.customEmblems || []).length > 0 ||
+                        (d.customTrackers || []).some(function(c) { return !!c.icon })
+                })
+                text: "Custom counter names sync today. Uploaded icons and custom emblems remain on desktop until device support is added."
+                color: "#E7BE7D"
+                font.pixelSize: 12
+            }
             Row {
                 width: parent.width; height: 33; spacing: 13
                 Text {
@@ -324,6 +342,9 @@ Item {
                                 Image {
                                     anchors.fill: parent
                                     source: modelData.artworkUrl || ""
+                                    asynchronous: true
+                                    sourceSize.width: 88
+                                    sourceSize.height: 112
                                     fillMode: Image.PreserveAspectCrop
                                 }
                             }
