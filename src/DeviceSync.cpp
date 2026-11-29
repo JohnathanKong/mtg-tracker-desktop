@@ -344,8 +344,22 @@ void expectReply(HANDLE port, const QString &expected, DWORD timeoutMs = 5000) {
     }
 }
 
+struct TransferStats {
+    int artUploaded=0,artReused=0,iconsUploaded=0,iconsReused=0;
+};
+bool storedAssetMatches(HANDLE port,const QString &kind,const QString &id,
+                        const QByteArray &pixels,const QString &checksum,bool supported) {
+    if(!supported) return false;
+    sendLine(port,QStringLiteral("MTG1 CHECK %1 %2 %3 %4")
+        .arg(kind,id).arg(pixels.size()).arg(checksum).toLatin1());
+    const QString answer=readReply(port,12000);
+    const QString suffix=QStringLiteral(" %1 %2 %3").arg(kind,id,checksum);
+    if(answer==QStringLiteral("MTG1 CHECK SAME")+suffix) return true;
+    if(answer==QStringLiteral("MTG1 CHECK SEND")+suffix) return false;
+    throw std::runtime_error(QStringLiteral("Unexpected asset verification reply: %1").arg(answer).toStdString());
+}
 template<typename Progress>
-void sendToDevice(const QString &device, const QByteArray &payload, int deckCount,
+TransferStats sendToDevice(const QString &device, const QByteArray &payload, int deckCount,
                   const QVector<ArtworkTransfer> &artworks,
                   const QVector<IconTransfer> &icons,
                   const Progress &progress) {
@@ -429,6 +443,20 @@ void sendToDevice(const QString &device, const QByteArray &payload, int deckCoun
                 .arg(capabilities).toStdString());
     }
 
+    TransferStats stats;
+    bool incremental=false;
+    sendLine(port.handle,"MTG1 CAPS CHECK");
+    try {
+        expectReply(port.handle,QStringLiteral("MTG1 CAPS CHECK CRC32"));
+        incremental=true;
+    } catch(const std::exception &error) {
+        // Only an explicit old-receiver rejection allows a fallback.
+        // A disconnected port or invalid reply must not silently proceed.
+        if(QString::fromUtf8(error.what())!=QStringLiteral("Device rejected transfer: COMMAND"))
+            throw;
+        progress(3,QStringLiteral("Older firmware: full asset sync."));
+    }
+
     if(!icons.isEmpty()) {
         // The legacy capability reply remains unchanged. Only a library
         // with uploaded icons requires this additional handshake.
@@ -442,6 +470,12 @@ void sendToDevice(const QString &device, const QByteArray &payload, int deckCoun
         // A failed icon transfer cannot replace the existing deck library.
         for(int i=0;i<icons.size();++i) {
             const auto &icon=icons[i];
+            progress(3,QStringLiteral("Checking custom icon %1 of %2...").arg(i+1).arg(icons.size()));
+            if(storedAssetMatches(port.handle,QStringLiteral("ICON"),icon.ref,
+                                  icon.pixels,icon.ref,incremental)) {
+                ++stats.iconsReused;
+                continue;
+            }
             progress(3,QStringLiteral("Sending custom icon %1 of %2...").arg(i+1).arg(icons.size()));
             sendLine(port.handle,QStringLiteral("MTG1 ICON %1 %2 %1")
                 .arg(icon.ref).arg(icon.pixels.size()).toLatin1());
@@ -455,6 +489,7 @@ void sendToDevice(const QString &device, const QByteArray &payload, int deckCoun
             }
             sendLine(port.handle,"MTG1 COMMIT");
             expectReply(port.handle,QStringLiteral("MTG1 ICON STORED %1 %1").arg(icon.ref),12000);
+            ++stats.iconsUploaded;
         }
     }
     const QString checksum = hexCrc(crc32(payload));
@@ -484,6 +519,16 @@ void sendToDevice(const QString &device, const QByteArray &payload, int deckCoun
     for (int artIndex = 0; artIndex < artworks.size(); ++artIndex) {
         const ArtworkTransfer &art = artworks[artIndex];
         const QString artChecksum = hexCrc(crc32(art.pixels));
+        progress(96,QStringLiteral("Checking commander artwork %1 of %2...")
+                     .arg(artIndex+1).arg(artworks.size()));
+        if(storedAssetMatches(port.handle,QStringLiteral("ART"),art.fileId,
+                              art.pixels,artChecksum,incremental)) {
+            ++stats.artReused;
+            progress(96+int((4.0*(artIndex+1))/artworks.size()),
+                QStringLiteral("Artwork %1/%2 unchanged; skipped.")
+                    .arg(artIndex+1).arg(artworks.size()));
+            continue;
+        }
         progress(96, QStringLiteral("Sending commander artwork %1 of %2...")
                      .arg(artIndex + 1).arg(artworks.size()));
         sendLine(port.handle, QStringLiteral("MTG1 ART %1 %2 %3")
@@ -500,12 +545,15 @@ void sendToDevice(const QString &device, const QByteArray &payload, int deckCoun
         expectReply(port.handle,
                     QStringLiteral("MTG1 ART STORED %1 %2")
                         .arg(art.fileId, artChecksum), 12000);
+        ++stats.artUploaded;
         progress(96 + int((4.0 * (artIndex + 1)) / artworks.size()),
                  QStringLiteral("Artwork %1/%2 verified on device.")
                    .arg(artIndex + 1).arg(artworks.size()));
     }
-    progress(100, QStringLiteral("Sync verified: %1 decks, %2 artworks, %3 custom icons stored.")
-                      .arg(deckCount).arg(artworks.size()).arg(icons.size()));
+    progress(100, QStringLiteral("Sync verified: %1 decks; %2 images uploaded, %3 unchanged.")
+        .arg(deckCount).arg(stats.artUploaded+stats.iconsUploaded)
+        .arg(stats.artReused+stats.iconsReused));
+    return stats;
 }
 #endif
 } // namespace
@@ -611,11 +659,12 @@ void DeviceSync::sync(const QString &port, const QVariantList &decks) {
             const QByteArray payload=buildPayload(decks,problem,icons);
             if(payload.isEmpty()) throw std::runtime_error(problem.toStdString());
             QVector<ArtworkTransfer> artworks = prepareArtwork(decks);
-            sendToDevice(chosen, payload, deckCount, artworks, icons, progress);
+            const auto stats=sendToDevice(chosen,payload,deckCount,artworks,icons,progress);
             result->success = true;
             result->detail = QStringLiteral(
-                "Verified: %1 deck profiles, %2 commander images and %3 custom icons stored on ESP32-S3.")
-                .arg(deckCount).arg(artworks.size()).arg(icons.size());
+                "Verified: %1 decks. Commander artwork: %2 uploaded, %3 unchanged. Custom icons: %4 uploaded, %5 unchanged.")
+                .arg(deckCount).arg(stats.artUploaded).arg(stats.artReused)
+                .arg(stats.iconsUploaded).arg(stats.iconsReused);
             if(artworks.isEmpty()) result->detail+=QStringLiteral(" Import commander artwork to display it on the device.");
 #else
             result->detail = QStringLiteral("USB COM sync currently requires Windows.");

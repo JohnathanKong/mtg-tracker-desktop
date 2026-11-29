@@ -136,3 +136,6 @@ Tracker Order supports drag-and-drop (including automatic scrolling near viewpor
 
 ### Maintenance audit
 Native Windows icon import avoids SDK macro collisions and writes icon PNGs atomically. Invalid or unsupported deck libraries are protected from subsequent writes until repaired and the app restarted. COM ports are normalized and validated once before starting a transfer. Smoke tests use isolated temporary storage and check each page in sequence for runtime QML errors. Docker builds only the application; native Windows CI runs the persistence tests.
+
+### Incremental asset sync
+With compatible firmware, the desktop verifies each prepared commander image and custom icon against the actual stored file (size and CRC32). Matching assets are skipped; missing, changed or damaged assets are uploaded. The success message separates uploaded and unchanged artwork and icons. Deck metadata still transfers on each sync. Older firmware that explicitly rejects the CHECK capability command uses the existing full-upload path. Local image preparation remains necessary to calculate the expected pixel checksum.
