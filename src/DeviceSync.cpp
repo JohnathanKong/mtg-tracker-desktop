@@ -1,4 +1,5 @@
 #include "DeviceSync.h"
+#include "TrackerPolicy.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -66,7 +67,7 @@ QByteArray buildPayload(const QVariantList &profiles, QString &problem) {
         }
 
         const QStringList colors = list(deck.value(QStringLiteral("colors")));
-        const QStringList trackers = list(deck.value(QStringLiteral("trackers")));
+        const QStringList trackers = tracker_policy::withoutRetired(list(deck.value(QStringLiteral("trackers"))));
         if (colors.size() > 5 || trackers.size() > 150) {
             problem = QStringLiteral("A deck has too many selected trackers or colors.");
             return {};

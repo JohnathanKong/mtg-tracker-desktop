@@ -1,4 +1,5 @@
 #include "DeckStore.h"
+#include "TrackerPolicy.h"
 
 #include <QDir>
 #include <QDesktopServices>
@@ -147,7 +148,7 @@ DeckProfile DeckStore::fromMap(const QVariantMap &map) {
                 {QStringLiteral("label"), QStringLiteral("Custom ") + QString::number(n)}
             });
     }
-    d.trackers = uniqueValues(strings(map.value(QStringLiteral("trackers"))));
+    d.trackers = tracker_policy::withoutRetired(uniqueValues(strings(map.value(QStringLiteral("trackers")))));
     d.colors = uniqueValues(strings(map.value(QStringLiteral("colors"))));
     return d;
 }
@@ -345,7 +346,7 @@ void DeckStore::migrateLegacy() {
         deck.name = readIni(section, L"name");
         deck.commander = readIni(section, L"commander");
         deck.artwork = readIni(section, L"image");
-        deck.trackers = readIni(section, L"counters").split(',', Qt::SkipEmptyParts);
+        deck.trackers = tracker_policy::withoutRetired(readIni(section, L"counters").split(',', Qt::SkipEmptyParts));
         if (deck.name.isEmpty()) deck.name = QStringLiteral("Untitled deck");
         m_decks.push_back(std::move(deck));
     }

@@ -19,22 +19,18 @@ Item {
 
     property var basicTrackers: [
         { id: "poison", label: "Poison", icon: "poison" },
-        { id: "rad", label: "Radiation", icon: "rad" },
-        { id: "commander_deaths", label: "Commander deaths", icon: "commander_deaths" }
+        { id: "rad", label: "Radiation", icon: "rad" }
     ]
     property var mechanicTrackers: [
         { id: "experience", label: "Experience", icon: "experience" },
         { id: "energy", label: "Energy", icon: "energy" },
         { id: "treasures", label: "Treasures", icon: "treasures" },
         { id: "storm", label: "Storm count", icon: "storm" },
-        { id: "tickets", label: "Tickets", icon: "tickets" },
         { id: "speed", label: "Speed", icon: "speed" },
-        { id: "ring", label: "Ring temptation", icon: "ring" },
-        { id: "dungeon", label: "Dungeon progress", icon: "dungeon" }
+        { id: "ring", label: "Ring temptation", icon: "ring" }
     ]
     property var statusTrackers: [
         { id: "monarch", label: "Monarch", icon: "monarch" },
-        { id: "initiative", label: "Initiative", icon: "initiative" },
         { id: "citys_blessing", label: "City's blessing", icon: "citys_blessing" },
         { id: "day_night", label: "Day / night", icon: "day_night" },
         { id: "emblems", label: "Emblems", icon: "emblems" }
