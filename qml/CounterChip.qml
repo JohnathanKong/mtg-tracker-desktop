@@ -3,13 +3,18 @@ import QtQuick 2.15
 Item {
     id: chip
     property string label: ""
-    property string symbol: "✦"
+    property string iconId: "custom"
+    readonly property var iconOrder: ["poison","rad","commander_deaths","experience","energy","treasures","storm","tickets","speed","ring","dungeon","monarch","initiative","citys_blessing","day_night","emblems","mana_pool","turn","custom"]
+    readonly property int iconIndex: {
+        var n = iconOrder.indexOf(iconId)
+        return n < 0 ? iconOrder.length - 1 : n
+    }
     property bool checked: false
     signal toggled()
 
     // Reserve enough space for glyph, label, checkbox, and all their margins.
     // Do not truncate tracker names: the Flow will wrap whole chips instead.
-    implicitWidth: Math.max(136, labelText.implicitWidth + glyph.implicitWidth + 84)
+    implicitWidth: Math.max(136, labelText.implicitWidth + glyph.width + 84)
     implicitHeight: 48
     width: implicitWidth
     height: implicitHeight
@@ -25,14 +30,25 @@ Item {
         Behavior on border.color { ColorAnimation { duration: 130 } }
     }
 
-    Text {
+    // The same 24px native sprites and exact colors as the ESP32.
+    // One cached image, clipped to the selected tracker ID.
+    Item {
         id: glyph
         anchors.left: parent.left
         anchors.leftMargin: 15
         anchors.verticalCenter: parent.verticalCenter
-        text: chip.symbol
-        color: chip.checked ? "#F8CC70" : "#8997AB"
-        font.pixelSize: 19
+        width: 24
+        height: 24
+        clip: true
+        Image {
+            source: "qrc:/assets/tracker_icons/atlas.png"
+            x: 0
+            y: -chip.iconIndex * 24
+            width: 24
+            height: chip.iconOrder.length * 24
+            fillMode: Image.Stretch
+            smooth: true
+        }
     }
 
     Text {

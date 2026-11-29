@@ -18,30 +18,30 @@ Item {
     property bool creating: profileId.length === 0
 
     property var basicTrackers: [
-        { id: "poison", label: "Poison", icon: "☠" },
-        { id: "rad", label: "Radiation", icon: "☢" },
-        { id: "commander_deaths", label: "Commander deaths", icon: "↻" }
+        { id: "poison", label: "Poison", icon: "poison" },
+        { id: "rad", label: "Radiation", icon: "rad" },
+        { id: "commander_deaths", label: "Commander deaths", icon: "commander_deaths" }
     ]
     property var mechanicTrackers: [
-        { id: "experience", label: "Experience", icon: "✧" },
-        { id: "energy", label: "Energy", icon: "ϟ" },
-        { id: "treasures", label: "Treasures", icon: "✦" },
-        { id: "storm", label: "Storm count", icon: "◉" },
-        { id: "tickets", label: "Tickets", icon: "▱" },
-        { id: "speed", label: "Speed", icon: "◴" },
-        { id: "ring", label: "Ring temptation", icon: "◈" },
-        { id: "dungeon", label: "Dungeon progress", icon: "⌂" }
+        { id: "experience", label: "Experience", icon: "experience" },
+        { id: "energy", label: "Energy", icon: "energy" },
+        { id: "treasures", label: "Treasures", icon: "treasures" },
+        { id: "storm", label: "Storm count", icon: "storm" },
+        { id: "tickets", label: "Tickets", icon: "tickets" },
+        { id: "speed", label: "Speed", icon: "speed" },
+        { id: "ring", label: "Ring temptation", icon: "ring" },
+        { id: "dungeon", label: "Dungeon progress", icon: "dungeon" }
     ]
     property var statusTrackers: [
-        { id: "monarch", label: "Monarch", icon: "♛" },
-        { id: "initiative", label: "Initiative", icon: "⚑" },
-        { id: "citys_blessing", label: "City's blessing", icon: "✺" },
-        { id: "day_night", label: "Day / night", icon: "☾" },
-        { id: "emblems", label: "Emblems", icon: "⬡" }
+        { id: "monarch", label: "Monarch", icon: "monarch" },
+        { id: "initiative", label: "Initiative", icon: "initiative" },
+        { id: "citys_blessing", label: "City's blessing", icon: "citys_blessing" },
+        { id: "day_night", label: "Day / night", icon: "day_night" },
+        { id: "emblems", label: "Emblems", icon: "emblems" }
     ]
     property var extraTrackers: [
-        { id: "mana_pool", label: "Mana pool", icon: "✦" },
-        { id: "turn", label: "Turn number", icon: "⧖" }
+        { id: "mana_pool", label: "Mana pool", icon: "mana_pool" },
+        { id: "turn", label: "Turn number", icon: "turn" }
     ]
     property var groups: [
         { title: "Common Counters", description: "Choose only the optional counters this deck needs.", symbol: "✦", items: basicTrackers },
@@ -691,7 +691,7 @@ Item {
                                 CounterChip {
                                     required property var modelData
                                     label: modelData.label
-                                    symbol: modelData.icon
+                                    iconId: modelData.icon
                                     checked: editor.trackers.indexOf(modelData.id) !== -1
                                     onToggled: editor.toggleTracker(modelData.id)
                                 }
@@ -858,7 +858,7 @@ Item {
                                         spacing: 10
                                         CounterChip {
                                             label: modelData.label
-                                            symbol: "✚"
+                                            iconId: "custom"
                                             checked: editor.trackers.indexOf(customId) !== -1
                                             height: 40
                                             onToggled: editor.toggleTracker(customId)
