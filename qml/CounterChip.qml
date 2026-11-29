@@ -5,6 +5,8 @@ Item {
     property string label: ""
     property string iconId: "custom"
     readonly property var iconOrder: ["poison","rad","commander_deaths","experience","energy","treasures","storm","tickets","speed","ring","dungeon","monarch","initiative","citys_blessing","day_night","emblems","mana_pool","turn","custom"]
+    readonly property var manaOrder: ["mana_blue","mana_red","mana_green","mana_black","mana_white"]
+    readonly property int manaIndex: manaOrder.indexOf(iconId)
     readonly property int iconIndex: {
         var n = iconOrder.indexOf(iconId)
         return n < 0 ? iconOrder.length - 1 : n
@@ -41,11 +43,11 @@ Item {
         height: 24
         clip: true
         Image {
-            source: "qrc:/assets/tracker_icons/atlas.png"
+            source: chip.manaIndex >= 0 ? "qrc:/assets/tracker_icons/mana_atlas.png" : "qrc:/assets/tracker_icons/atlas.png"
             x: 0
-            y: -chip.iconIndex * 24
+            y: -(chip.manaIndex >= 0 ? chip.manaIndex : chip.iconIndex) * 24
             width: 24
-            height: chip.iconOrder.length * 24
+            height: (chip.manaIndex >= 0 ? chip.manaOrder.length : chip.iconOrder.length) * 24
             fillMode: Image.Stretch
             smooth: true
         }

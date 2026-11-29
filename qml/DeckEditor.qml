@@ -30,13 +30,14 @@ Item {
         { id: "ring", label: "Ring temptation", icon: "ring" }
     ]
     property var statusTrackers: [
-        { id: "monarch", label: "Monarch", icon: "monarch" },
-        { id: "citys_blessing", label: "City's blessing", icon: "citys_blessing" },
-        { id: "day_night", label: "Day / night", icon: "day_night" },
-        { id: "emblems", label: "Emblems", icon: "emblems" }
+        { id: "day_night", label: "Day / night", icon: "day_night" }
     ]
     property var extraTrackers: [
-        { id: "mana_pool", label: "Mana pool", icon: "mana_pool" },
+        { id: "mana_blue", label: "Blue Mana", icon: "mana_blue" },
+        { id: "mana_red", label: "Red Mana", icon: "mana_red" },
+        { id: "mana_green", label: "Green Mana", icon: "mana_green" },
+        { id: "mana_black", label: "Black Mana", icon: "mana_black" },
+        { id: "mana_white", label: "White Mana", icon: "mana_white" },
         { id: "turn", label: "Turn number", icon: "turn" }
     ]
     property var groups: [

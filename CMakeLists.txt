@@ -31,6 +31,7 @@ qt_add_resources(MTGTrackerDesktop "desktop_qml"
         qml/DeckLinks.qml
         qml/DeviceSyncPage.qml
         assets/tracker_icons/atlas.png
+        assets/tracker_icons/mana_atlas.png
 )
 
 set_target_properties(MTGTrackerDesktop PROPERTIES

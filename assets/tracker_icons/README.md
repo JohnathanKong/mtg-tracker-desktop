@@ -21,3 +21,10 @@
 16. mana_pool: droplets #94C9ED
 17. turn: hourglass #DDC69A
 18. custom: gem #C2C6CE
+
+The original atlas is unchanged. The separate 24 × 120 mana atlas uses identical native RGBA sprite coverage and colors to the new firmware mana icons:
+0. mana_blue: Blue Mana, #7CC6F5
+1. mana_red: Red Mana, #F48670
+2. mana_green: Green Mana, #87D495
+3. mana_black: Black Mana, #C5BDDD
+4. mana_white: White Mana, #FFF0C7
