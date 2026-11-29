@@ -28,3 +28,5 @@ The original atlas is unchanged. The separate 24 × 120 mana atlas uses identica
 2. mana_green: Green Mana, #87D495
 3. mana_black: Black Mana, #C5BDDD
 4. mana_white: White Mana, #FFF0C7
+
+24 × 48 commander atlas: Commander Casts (castle) and Commander Deaths (tombstone), matching firmware native RGBA coverage.

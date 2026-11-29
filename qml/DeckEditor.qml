@@ -19,7 +19,9 @@ Item {
 
     property var basicTrackers: [
         { id: "poison", label: "Poison", icon: "poison" },
-        { id: "rad", label: "Radiation", icon: "rad" }
+        { id: "rad", label: "Radiation", icon: "rad" },
+        { id: "commander_casts", label: "Commander Casts", icon: "commander_casts" },
+        { id: "commander_deaths", label: "Commander Deaths", icon: "commander_deaths" }
     ]
     property var mechanicTrackers: [
         { id: "experience", label: "Experience", icon: "experience" },
@@ -55,10 +57,10 @@ Item {
         deckListUrl.text = d.deckUrl || ""
         artworkPath = d.artwork || ""
         artworkUrl = d.artworkUrl || ""
-        // Life / casts / tax are always visible on the device. Optional
-        // counters must be deliberately selected per deck.
+        // Life and commander damage are permanent. Casts and deaths are
+        // optional counters, deliberately selected per deck.
         trackers = d.id ? (d.trackers || []).filter(function(id) {
-            return id !== "life" && id !== "commander_casts"
+            return id !== "life" && id !== "commander_damage"
         }) : []
         colors = (d.colors || []).slice()
         customTrackers = (d.customTrackers || []).map(function(c) { return {id:c.id, label:c.label} })
@@ -629,7 +631,7 @@ Item {
                     font.bold: true
                 }
                 Text {
-                    text: "Life, commander casts and tax always appear. Select only the optional counters this deck needs."
+                    text: "Life and commander damage always appear. Select the optional counters this deck needs."
                     color: "#A4B0BF"
                     font.family: "Segoe UI"
                     font.pixelSize: 12
